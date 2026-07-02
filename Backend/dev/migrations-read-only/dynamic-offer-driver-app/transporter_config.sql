@@ -978,3 +978,9 @@ ALTER TABLE atlas_driver_offer_bpp.transporter_config ADD COLUMN override_operat
 ------- SQL updates -------
 
 ALTER TABLE atlas_driver_offer_bpp.transporter_config ADD COLUMN enable_document_metadata boolean ;
+
+
+------- SQL updates -------
+
+ALTER TABLE atlas_driver_offer_bpp.transporter_config ADD COLUMN valid_cancellation_penalty_reasons text[] ;
+ALTER TABLE atlas_driver_offer_bpp.transporter_config ADD COLUMN cancellation_fee_payment_method_exceptions text[] ;
