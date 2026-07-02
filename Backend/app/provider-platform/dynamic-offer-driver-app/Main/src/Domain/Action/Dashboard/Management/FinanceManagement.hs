@@ -108,6 +108,14 @@ mkPageOffset = max 0 . fromMaybe 0
 subscriptionPurchaseIdFromReconEntry :: ReconciliationEntry.ReconciliationEntry -> Maybe Text
 subscriptionPurchaseIdFromReconEntry entry = entry.bookingId <|> entry.sourceId
 
+pgPaymentVsSubscriptionMismatchCategory :: ReconciliationEntry.ReconciliationEntry -> Maybe Text
+pgPaymentVsSubscriptionMismatchCategory entry = case entry.reconStatus of
+  ReconciliationEntry.MATCHED -> Just "Matched"
+  ReconciliationEntry.MISSING_IN_TARGET -> Just "Missing in Pg Payment Settlement Report" -- not used
+  ReconciliationEntry.MISSING_IN_SOURCE -> Just "Missing in Subscription Purchase" -- not used
+  ReconciliationEntry.HIGHER_IN_TARGET -> Just "Overpaid"
+  ReconciliationEntry.LOWER_IN_TARGET -> Just "Underpaid"
+
 purchaseVsTxnMismatchCategory :: ReconciliationEntry.ReconciliationEntry -> Maybe Text
 purchaseVsTxnMismatchCategory entry = case entry.reconStatus of
   ReconciliationEntry.MATCHED -> Just "Matched"
@@ -115,6 +123,15 @@ purchaseVsTxnMismatchCategory entry = case entry.reconStatus of
   ReconciliationEntry.MISSING_IN_SOURCE -> Just "Missing in Subscription Purchase"
   ReconciliationEntry.HIGHER_IN_TARGET -> Just "Over-consumption"
   ReconciliationEntry.LOWER_IN_TARGET -> Just "Partial consumption"
+
+reconEntryMismatchCategory ::
+  ReconSummary.ReconciliationType ->
+  ReconciliationEntry.ReconciliationEntry ->
+  Maybe Text
+reconEntryMismatchCategory reconType entry = case reconType of
+  ReconSummary.PG_PAYMENT_SETTLEMENT_VS_SUBSCRIPTION -> pgPaymentVsSubscriptionMismatchCategory entry
+  ReconSummary.SUBSCRIPTION_PURCHASE_VS_SUBSCRIPTION_TRANSACTION -> purchaseVsTxnMismatchCategory entry
+  _ -> Nothing
 
 -- | Get subscription purchase list with filters
 getFinanceManagementSubscriptionPurchaseList ::
@@ -745,7 +762,7 @@ getFinanceManagementFinanceReconciliation merchantShortId opCity mbFromDate mbLi
                 remainingAmount = Nothing,
                 transactionType = Nothing,
                 linkedEntityId = Nothing,
-                mismatchCategory = Nothing
+                mismatchCategory = reconEntryMismatchCategory reconciliationType entry
               }
        in case reconciliationType of
             ReconSummary.SUBSCRIPTION_PURCHASE_VS_SUBSCRIPTION_TRANSACTION ->
@@ -758,8 +775,7 @@ getFinanceManagementFinanceReconciliation merchantShortId opCity mbFromDate mbLi
                       API.entitledAmount = Just entry.expectedDsrValue,
                       API.consumedAmount = Just entry.actualLedgerValue,
                       API.remainingAmount = Just entry.variance,
-                      API.linkedEntityId = mSubId,
-                      API.mismatchCategory = purchaseVsTxnMismatchCategory entry
+                      API.linkedEntityId = mSubId
                     }
             _ -> baseEntry
 
