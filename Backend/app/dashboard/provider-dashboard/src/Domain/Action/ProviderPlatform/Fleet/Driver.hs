@@ -97,6 +97,7 @@ import Data.Text hiding (elem, filter, find, length, map, null)
 import Data.Time (Day)
 import "lib-dashboard" Domain.Action.Dashboard.Person as DPerson
 import Domain.Action.ProviderPlatform.CheckVerification (checkFleetOwnerVerification)
+import Domain.Action.ProviderPlatform.Management.DriverRegistration (determineAuditRequestorId, determineAuditRequestorRole)
 import Domain.Types.Alert
 import Domain.Types.Alert.AlertRequestStatus ()
 import Domain.Types.FleetBadgeType as DFBT
@@ -259,7 +260,11 @@ postDriverFleetAddRCWithoutDriver merchantShortId opCity apiTokenInfo mbFleetOwn
   checkFleetOwnerVerification apiTokenInfo.personId
   checkedMerchantId <- merchantCityAccessCheck merchantShortId apiTokenInfo.merchant.shortId opCity apiTokenInfo.city
   fleetOwnerId <- getFleetOwnerId apiTokenInfo.personId.getId mbFleetOwnerId
-  Client.callFleetAPI checkedMerchantId opCity (.driverDSL.postDriverFleetAddRCWithoutDriver) fleetOwnerId req
+  -- Audit actor id + role, both gated on merchant.sendDocumentAuditActorDetails, so the BPP attributes the RC
+  -- upload to the acting dashboard user instead of the fleet owner. Frontend never sends these.
+  let mbRequestorId = determineAuditRequestorId apiTokenInfo
+  mbRequestorRole <- determineAuditRequestorRole apiTokenInfo
+  Client.callFleetAPI checkedMerchantId opCity (.driverDSL.postDriverFleetAddRCWithoutDriver) fleetOwnerId (req {Registration.requestorId = mbRequestorId, Registration.requestorRole = mbRequestorRole} :: Registration.RegisterRCReq)
 
 postDriverFleetVehicleDriverRcStatus :: ShortId DM.Merchant -> City.City -> ApiTokenInfo -> Id Common.Driver -> Maybe Text -> Common.RCStatusReq -> Flow APISuccess
 postDriverFleetVehicleDriverRcStatus merchantShortId opCity apiTokenInfo driverId mbFleetOwnerId req = do
@@ -731,11 +736,14 @@ postDriverFleetVehicleEdit :: (Kernel.Types.Id.ShortId DM.Merchant -> City.City 
 postDriverFleetVehicleEdit merchantShortId opCity apiTokenInfo fleetOwnerId driverId vehicleNo rcId req = do
   unless (DP.isAdmin apiTokenInfo.person) $ checkFleetOwnerVerification apiTokenInfo.personId
   checkedMerchantId <- merchantCityAccessCheck merchantShortId apiTokenInfo.merchant.shortId opCity apiTokenInfo.city
+  -- Audit actor role, gated on merchant.sendDocumentAuditActorDetails, forwarded so the BPP records the acting
+  -- dashboard user's real role (the actor id is the path requestorId). Frontend never sends it.
+  mbRequestorRole <- determineAuditRequestorRole apiTokenInfo
   let mbDriverPersonId = Id <$> driverId
   transaction <- buildTransaction apiTokenInfo mbDriverPersonId (Just req)
   T.withTransactionStoring transaction $ do
     (mbFleetOwnerId', requestorId) <- getMbFleetOwnerAndRequestorIdMerchantBased apiTokenInfo fleetOwnerId
-    Client.callFleetAPI checkedMerchantId opCity (.driverDSL.postDriverFleetVehicleEdit) requestorId mbFleetOwnerId' driverId vehicleNo rcId req
+    Client.callFleetAPI checkedMerchantId opCity (.driverDSL.postDriverFleetVehicleEdit) requestorId mbFleetOwnerId' driverId vehicleNo rcId (req {Common.requestorRole = mbRequestorRole} :: Common.EditVehicleReq)
 
 getDriverFleetStatusSummary :: (Kernel.Types.Id.ShortId DM.Merchant -> City.City -> ApiTokenInfo -> Common.EntityOperationType -> Maybe (Kernel.Prelude.Text) -> Environment.Flow Common.StatusSummaryResponse)
 getDriverFleetStatusSummary merchantShortId opCity apiTokenInfo entityOperationType mbFleetOwnerId = do

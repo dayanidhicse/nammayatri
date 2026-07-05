@@ -114,7 +114,9 @@ runVerifyRCFlow skipFleetChecks personId merchant merchantOpCityId operatingCity
             engineNumber = Nothing,
             chassisNumber = Nothing
           }
-  void $ DomainRC.verifyRC ((not isFleet) || skipFleetChecks) (Just merchant) (personId, merchant.id, merchantOpCityId) rcReq bulkUpload mbFleetOwnerId
+  -- Fleet/bulk RC registration: the acting person IS the fleet entity, so let verifyRC resolve the actor from
+  -- the fetched person's role (Nothing) rather than threading a separate operator here.
+  void $ DomainRC.verifyRC Nothing (not isFleet || skipFleetChecks) (Just merchant) (personId, merchant.id, merchantOpCityId) rcReq bulkUpload mbFleetOwnerId
 
 notifyYatriRentalEventsToDriver :: Maybe Text -> MessageKey -> Id DP.Person -> TransporterConfig -> Maybe Text -> MediaChannel -> Flow ()
 notifyYatriRentalEventsToDriver vehicleId messageKey personId transporterConfig mbReason channel = do

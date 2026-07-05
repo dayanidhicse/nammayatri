@@ -463,6 +463,9 @@ let emailServiceConfig =
 
 let rideEventsPublisherCfg = Some { streamPrefix = "", shardCount = +10 }
 
+let documentAuditPublisherCfg =
+      Some { streamPrefix = "audit.events.shard", shardCount = +10 }
+
 in  { esqDBCfg
     , esqDBReplicaCfg
     , kafkaClickhouseCfg
@@ -493,7 +496,7 @@ in  { esqDBCfg
         ? "dev/ddl-migrations/dynamic-offer-driver-app"
       , "dev/migrations-after-release/dynamic-offer-driver-app"
       ]
-    , autoMigrate = True
+    , autoMigrate = False
     , coreVersion = "0.9.4"
     , loggerConfig =
             common.loggerConfig
@@ -585,4 +588,5 @@ in  { esqDBCfg
     , enableLtsPoolDataForPooling = True
     , rideEventsPublisherCfg
     , xyneWebhookSigningSecret = "<XYNE_WEBHOOK_SIGNING_SECRET>"
+    , documentAuditPublisherCfg
     }

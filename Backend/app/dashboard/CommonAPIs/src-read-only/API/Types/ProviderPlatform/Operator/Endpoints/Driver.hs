@@ -179,6 +179,7 @@ data RespondHubRequest = RespondHubRequest
     operatorId :: Kernel.Prelude.Text,
     remarks :: Kernel.Prelude.Text,
     responses :: Kernel.Prelude.Maybe [InspectionResponseItem],
+    requestorRole :: Kernel.Prelude.Maybe Kernel.Prelude.Text,
     status :: RequestStatus
   }
   deriving stock (Generic)
@@ -231,7 +232,7 @@ data ReviewRequestType
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToJSON, FromJSON, ToSchema)
 
-data SubmitReviewRequest = SubmitReviewRequest {entityType :: EntityType, entityId :: Kernel.Prelude.Text, rejectDocumentUpdateReq :: [DocumentDetail]}
+data SubmitReviewRequest = SubmitReviewRequest {entityType :: EntityType, entityId :: Kernel.Prelude.Text, rejectDocumentUpdateReq :: [DocumentDetail], requestorRole :: Kernel.Prelude.Maybe Kernel.Prelude.Text}
   deriving stock (Generic)
   deriving anyclass (ToJSON, FromJSON, ToSchema)
 

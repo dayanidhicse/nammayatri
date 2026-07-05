@@ -137,7 +137,7 @@ in  { esqDBCfg
       , "dev/seed-migrations/provider-dashboard"
       , "dev/migrations-read-only/provider-dashboard"
       ]
-    , autoMigrate = True
+    , autoMigrate = False
     , loggerConfig =
         common.loggerConfig // { logFilePath = "/tmp/provider-dashboard.log" }
     , graceTerminationPeriod = +90

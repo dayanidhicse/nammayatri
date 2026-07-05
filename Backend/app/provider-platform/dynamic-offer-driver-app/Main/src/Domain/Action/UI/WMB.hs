@@ -27,6 +27,7 @@ import qualified Domain.Action.UI.DriverOnboarding.Referral as DOR
 import Domain.Types.Alert
 import Domain.Types.AlertRequest
 import Domain.Types.Common
+import qualified Domain.Types.DocumentAuditLog as DAL
 import Domain.Types.Extra.TransporterConfig
 import qualified Domain.Types.FleetBadgeType as DFBT
 import Domain.Types.FleetConfig
@@ -54,6 +55,7 @@ import Lib.Scheduler.JobStorageType.SchedulerType (createJobIn)
 import SharedLogic.Allocator
 import SharedLogic.Analytics as Analytics
 import qualified SharedLogic.DriverFleetOperatorAssociation as SA
+import qualified SharedLogic.DriverOnboarding.Audit as Audit
 import SharedLogic.WMB
 import qualified SharedLogic.WMB as WMB
 import Storage.Beam.SchedulerJob ()
@@ -494,7 +496,11 @@ postFleetConsent (mbDriverId, merchantId, merchantOperatingCityId) = do
   when (isJust mbActiveRide) $ throwError (InvalidRequest "Driver has active rides. Please complete or cancel all rides before adding to fleet")
 
   FDV.updateByPrimaryKey (fleetDriverAssociation {isActive = True})
-  when (transporterConfig.deleteDriverBankAccountWhenLinkToFleet == Just True) $ QDBA.deleteById driverId
+  -- audit actor = the consenting driver (driver-app-triggered flow)
+  let auditActor = Audit.driverAppPerson driverId (Audit.toActorRole driver.role)
+  when (transporterConfig.deleteDriverBankAccountWhenLinkToFleet == Just True) $ do
+    QDBA.deleteById driverId
+    Audit.auditDelete auditActor DAL.DRIVER driverId.getId "BankAccount" DAL.DRIVER_BANK_ACCOUNT (Just driverId.getId) (Just "Linked to fleet") driver.merchantId driver.merchantOperatingCityId
   Analytics.handleDriverAnalyticsAndFlowStatus
     transporterConfig
     fleetDriverAssociation.driverId
@@ -510,7 +516,7 @@ postFleetConsent (mbDriverId, merchantId, merchantOperatingCityId) = do
   whenJust fleetDriverAssociation.onboardedOperatorId $ \referredOperatorId -> do
     DOR.makeDriverReferredByOperator merchantOperatingCityId driverId referredOperatorId
 
-  unless (transporterConfig.requiresOnboardingInspection == Just True) $ Analytics.updateEnabledVerifiedStateWithAnalytics Nothing transporterConfig driverId True (Just True)
+  unless (transporterConfig.requiresOnboardingInspection == Just True) $ Analytics.updateEnabledVerifiedStateWithAnalyticsAudited auditActor Nothing transporterConfig driverId True (Just True)
   mbMerchantPN <- CPN.findMatchingMerchantPN merchantOperatingCityId "FLEET_CONSENT" Nothing Nothing driver.language Nothing
   whenJust mbMerchantPN $ \merchantPN -> do
     let title = T.replace "{#fleetOwnerName#}" fleetOwner.firstName merchantPN.title

@@ -175,7 +175,7 @@ calculateDriverFeeForDrivers Job {id, jobInfo} = withLogTag ("JobId-" <> id.getI
             (feeWithoutDiscount, totalFee, offerId, offerTitle) <- do
               calcFinalOrderAmounts merchantId transporterConfig driver plan mandateSetupDate numRidesForPlanCharges planBaseFrequcency baseAmount driverFeeWithPenalties waiveOffPercentage waiveOffMode waiveOffValidTill isMemberEligibleForOffers
             when (totalFee /= 0 && fromMaybe False subscriptionConfigs.isVendorSplitEnabled && fromMaybe False subscriptionConfigs.enableDailyPlanVendorSplit) $
-              recomputeVendorFeesForPlan driverFee.id plan driverFee.merchantOperatingCityId
+              recomputeVendorFeesForPlan driverFee.id plan driverFee.merchantOperatingCityId totalFee
             ---------------------------------------------------------------------
             ------------- update driver fee with offer and plan details ---------
             let offerAndPlanTitle = Just plan.name <> Just "-*@*-" <> offerTitle ---- this we will send in payment history ----
@@ -1034,17 +1034,23 @@ recomputeVendorFeesForPlan ::
   Id DriverFee ->
   Plan ->
   Id MerchantOperatingCity ->
+  HighPrecMoney ->
   m ()
-recomputeVendorFeesForPlan driverFeeId plan cityId = do
+recomputeVendorFeesForPlan driverFeeId plan cityId totalDriverFee = do
   planSplits <- CQVSD.findAllByCityAndPlan cityId plan.id
   unless (null planSplits) $ do
     now <- getCurrentTime
     QVF.deleteAllByDriverFeeId driverFeeId
-    forM_ planSplits $ \vsd -> do
-      let amount = maybe (HighPrecMoney (toRational vsd.splitValue)) (min (HighPrecMoney (toRational vsd.splitValue))) vsd.maxVendorFeeAmount
+    let configuredAmounts =
+          map (\vsd -> (vsd, maybe (HighPrecMoney (toRational vsd.splitValue)) (min (HighPrecMoney (toRational vsd.splitValue))) vsd.maxVendorFeeAmount)) planSplits
+        totalVendorFee = sum (map snd configuredAmounts)
+        -- Enforce invariant: sum of vendor fees must not exceed the driver fee total.
+        -- If the configured vendor fees overshoot, scale them all down proportionally.
+        scaleFactor = if totalVendorFee > totalDriverFee && totalVendorFee > 0 then totalDriverFee / totalVendorFee else 1
+    forM_ configuredAmounts $ \(vsd, amount) -> do
       QVF.create
         DVF.VendorFee
-          { amount = SPayment.roundToTwoDecimalPlaces amount,
+          { amount = SPayment.roundToTwoDecimalPlaces (amount * scaleFactor),
             driverFeeId = driverFeeId,
             vendorId = vsd.vendorId,
             createdAt = now,

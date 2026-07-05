@@ -165,7 +165,9 @@ data VerifyReq = VerifyReq
     identifierName :: Kernel.Prelude.Maybe Kernel.Prelude.Text,
     identifierNumber :: Kernel.Prelude.Text,
     imageId :: Kernel.Prelude.Text,
-    optionalImageId :: Kernel.Prelude.Maybe Kernel.Prelude.Text
+    optionalImageId :: Kernel.Prelude.Maybe Kernel.Prelude.Text,
+    requestorId :: Kernel.Prelude.Maybe Kernel.Prelude.Text,
+    requestorRole :: Kernel.Prelude.Maybe Kernel.Prelude.Text
   }
   deriving stock (Generic)
   deriving anyclass (ToJSON, FromJSON, ToSchema)
