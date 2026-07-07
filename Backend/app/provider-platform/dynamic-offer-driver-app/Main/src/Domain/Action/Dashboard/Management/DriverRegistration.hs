@@ -1847,6 +1847,8 @@ approveAndUpdateAadhaar req mId mOpCityId = do
       QAadhaarCard.create aadhaarCard
   updateFleetOwnerInfoOnDocApproval person $ \personId ->
     QFOIE.updateAadhaarImage (Just encryptedAadhaar) (Just imageId.getId) ((.getId) <$> mbImageId2) personId
+  when (person.role == DP.DRIVER && SDO.isFullAadhaar req.aadhaarNumber) $
+    QDriverInfo.updateAadhaarNumber (Just encryptedAadhaar) driverId
 
 approveAndUpdateCommonDocument :: Common.CommonDocumentApproveDetails -> Id DM.Merchant -> Id DMOC.MerchantOperatingCity -> Flow ()
 approveAndUpdateCommonDocument req _mId _mOpCityId = do
