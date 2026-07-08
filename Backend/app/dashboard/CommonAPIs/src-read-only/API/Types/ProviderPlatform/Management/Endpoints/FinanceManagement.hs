@@ -279,6 +279,7 @@ data ReconciliationEntry = ReconciliationEntry
     expectedValue :: Kernel.Prelude.Maybe Kernel.Types.Common.HighPrecMoney,
     actualValue :: Kernel.Prelude.Maybe Kernel.Types.Common.HighPrecMoney,
     variance :: Kernel.Prelude.Maybe Kernel.Types.Common.HighPrecMoney,
+    disputeAmount :: Kernel.Prelude.Maybe Kernel.Types.Common.HighPrecMoney,
     reconStatus :: Kernel.Prelude.Maybe Kernel.Prelude.Text,
     mismatchReason :: Kernel.Prelude.Maybe Kernel.Prelude.Text,
     timestamp :: Kernel.Prelude.Maybe Kernel.Prelude.UTCTime,
@@ -322,7 +323,8 @@ data ReconciliationSummary = ReconciliationSummary
     matchRate :: Kernel.Prelude.Text,
     sourceTotal :: Kernel.Types.Common.HighPrecMoney,
     targetTotal :: Kernel.Types.Common.HighPrecMoney,
-    varianceAmount :: Kernel.Types.Common.HighPrecMoney
+    varianceAmount :: Kernel.Types.Common.HighPrecMoney,
+    disputeAmountTotal :: Kernel.Types.Common.HighPrecMoney
   }
   deriving stock (Generic)
   deriving anyclass (ToJSON, FromJSON, ToSchema)

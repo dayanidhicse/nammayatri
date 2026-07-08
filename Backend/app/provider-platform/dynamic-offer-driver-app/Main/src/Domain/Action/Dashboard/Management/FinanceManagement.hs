@@ -710,7 +710,16 @@ getFinanceManagementFinanceReconciliation merchantShortId opCity mbFromDate mbLi
       }
   where
     defaultSummary :: API.ReconciliationSummary
-    defaultSummary = API.ReconciliationSummary 0 0 "0%" 0 0 0
+    defaultSummary =
+      API.ReconciliationSummary
+        { totalDiscrepancies = 0,
+          matchedRecords = 0,
+          matchRate = "0%",
+          sourceTotal = 0,
+          targetTotal = 0,
+          varianceAmount = 0,
+          disputeAmountTotal = 0
+        }
 
     toSummary :: ReconSummary.ReconciliationSummary -> API.ReconciliationSummary
     toSummary s =
@@ -720,7 +729,8 @@ getFinanceManagementFinanceReconciliation merchantShortId opCity mbFromDate mbLi
           matchRate = s.matchRate,
           sourceTotal = s.sourceTotal,
           targetTotal = s.targetTotal,
-          varianceAmount = s.varianceAmount
+          varianceAmount = s.varianceAmount,
+          disputeAmountTotal = abs s.varianceAmount
         }
 
     toReconEntry :: ReconciliationEntry.ReconciliationEntry -> API.ReconciliationEntry
@@ -734,6 +744,7 @@ getFinanceManagementFinanceReconciliation merchantShortId opCity mbFromDate mbLi
                 expectedValue = Just entry.expectedDsrValue,
                 actualValue = Just entry.actualLedgerValue,
                 variance = Just entry.variance,
+                disputeAmount = Just (abs entry.variance),
                 reconStatus = Just (show entry.reconStatus),
                 mismatchReason = entry.mismatchReason,
                 timestamp = Just entry.timestamp,

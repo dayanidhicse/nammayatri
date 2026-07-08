@@ -398,6 +398,7 @@ types:
     - sourceTotal: HighPrecMoney
     - targetTotal: HighPrecMoney
     - varianceAmount: HighPrecMoney
+    - disputeAmountTotal: HighPrecMoney
   ReconciliationEntry:
     - bookingId: Maybe Text
     - dcoId: Maybe Text
@@ -406,6 +407,7 @@ types:
     - expectedValue: Maybe HighPrecMoney
     - actualValue: Maybe HighPrecMoney
     - variance: Maybe HighPrecMoney
+    - disputeAmount: Maybe HighPrecMoney
     - reconStatus: Maybe Text
     - mismatchReason: Maybe Text
     - timestamp: Maybe UTCTime
