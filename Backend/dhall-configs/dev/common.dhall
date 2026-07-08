@@ -21,6 +21,7 @@ let becknOneRegistryUrl = "https://beckn-one.succinct.in/subscribers"
 let googleRouteConfig =
       { computeAlternativeRoutes = False
       , routePreference = "TRAFFIC_AWARE_OPTIMAL"
+      , computeTrafficOnPolyline = None Bool
       , url = "https://routes.googleapis.com/"
       }
 

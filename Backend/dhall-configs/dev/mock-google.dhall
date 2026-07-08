@@ -12,6 +12,7 @@ let RoutingPreference =
 let googleRouteConfigType =
       { computeAlternativeRoutes : Bool
       , routePreference : RoutingPreference
+      , computeTrafficOnPolyline : Optional Bool
       , url : Text
       }
 
