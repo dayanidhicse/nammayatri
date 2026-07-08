@@ -170,6 +170,7 @@ apis:
         - from: UTCTime
         - to: UTCTime
         - sourceType: Text
+        - subscriptionId: Id SubscriptionPurchase
       auth: ApiAuthV2
       response:
         type: WalletLedgerRes
@@ -532,6 +533,7 @@ types:
     - lastWalletUpdatedAt: Maybe UTCTime
     - totalItems: Int
     - ledgerEntries: [WalletLedgerItem]
+    - subscriptionId: Maybe (Id SubscriptionPurchase)
   WalletLedgerItem:
     - walletTxnId: Maybe Text
     - walletTxnDate: Maybe UTCTime
