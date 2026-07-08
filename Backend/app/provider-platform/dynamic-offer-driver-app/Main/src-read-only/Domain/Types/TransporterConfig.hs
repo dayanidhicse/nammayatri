@@ -249,6 +249,7 @@ data TransporterConfigD (s :: UsageSafety) = TransporterConfig
     orderAndNotificationStatusCheckTimeLimit :: Kernel.Prelude.NominalDiffTime,
     otpRideStartRestrictionRadius :: Kernel.Prelude.Maybe Kernel.Types.Common.Meters,
     overlayBatchSize :: Kernel.Prelude.Int,
+    overrideOperatorDriverJoiningWithDeepLink :: Kernel.Prelude.Maybe Kernel.Prelude.Bool,
     pastDaysRideCounter :: Kernel.Prelude.Int,
     payoutBatchLimit :: Kernel.Prelude.Int,
     payoutRideMoneyToDriver :: Kernel.Prelude.Maybe Kernel.Prelude.Bool,
@@ -289,7 +290,6 @@ data TransporterConfigD (s :: UsageSafety) = TransporterConfig
     sendMembershipIdInProfile :: Kernel.Prelude.Maybe Kernel.Prelude.Bool,
     sendSmsOnEnablement :: Kernel.Prelude.Maybe Kernel.Prelude.Bool,
     separateDriverVehicleEnablement :: Kernel.Prelude.Maybe Kernel.Prelude.Bool,
-    overrideOperatorDriverJoiningWithDeepLink :: Kernel.Prelude.Maybe Kernel.Prelude.Bool,
     snapToRoadConfidenceThreshold :: Kernel.Prelude.Double,
     specialDrivers :: [Kernel.Prelude.Text],
     specialLocationTags :: [Kernel.Prelude.Text],
@@ -459,8 +459,7 @@ data InvoiceConfig = InvoiceConfig
     invoiceSellerName :: Kernel.Prelude.Maybe Kernel.Prelude.Text,
     invoiceSellerTradeName :: Kernel.Prelude.Maybe Kernel.Prelude.Text,
     logoUrl :: Kernel.Prelude.Maybe Kernel.Prelude.BaseUrl,
-    showVatInputLineItem :: Kernel.Prelude.Maybe Kernel.Prelude.Bool,
-    useFareBreakupLineItems :: Kernel.Prelude.Maybe Kernel.Prelude.Bool
+    showVatInputLineItem :: Kernel.Prelude.Maybe Kernel.Prelude.Bool
   }
   deriving (Generic, Show, ToJSON, FromJSON, Eq)
 
