@@ -784,8 +784,8 @@ getFinanceManagementFinanceReconciliation merchantShortId opCity mbFromDate mbLi
                       API.purchaseStatus = entry.purchaseStatus,
                       API.planName = entry.planName,
                       API.entitledAmount = Just entry.expectedDsrValue,
-                      API.consumedAmount = Just entry.actualLedgerValue,
-                      API.remainingAmount = Just entry.variance,
+                      API.consumedAmount = Just $ entry.actualLedgerValue - fromMaybe 0 entry.remainingSubscriptionBalance,
+                      API.remainingAmount = entry.remainingSubscriptionBalance,
                       API.linkedEntityId = mSubId
                     }
             _ -> baseEntry

@@ -33,6 +33,7 @@ data ReconciliationEntryT f = ReconciliationEntryT
     reconStatus :: (B.C f Lib.Finance.Domain.Types.ReconciliationEntry.ReconciliationStatus),
     reconciliationDate :: (B.C f Kernel.Prelude.UTCTime),
     reconciliationType :: (B.C f Lib.Finance.Domain.Types.ReconciliationEntry.ReconciliationType),
+    remainingSubscriptionBalance :: (B.C f (Kernel.Prelude.Maybe Kernel.Types.Common.HighPrecMoney)),
     rrn :: (B.C f (Kernel.Prelude.Maybe Kernel.Prelude.Text)),
     settlementDate :: (B.C f (Kernel.Prelude.Maybe Kernel.Prelude.UTCTime)),
     settlementId :: (B.C f (Kernel.Prelude.Maybe Kernel.Prelude.Text)),

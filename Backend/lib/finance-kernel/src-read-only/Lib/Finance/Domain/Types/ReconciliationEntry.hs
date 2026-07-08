@@ -32,6 +32,7 @@ data ReconciliationEntry = ReconciliationEntry
     reconStatus :: Lib.Finance.Domain.Types.ReconciliationEntry.ReconciliationStatus,
     reconciliationDate :: Kernel.Prelude.UTCTime,
     reconciliationType :: Lib.Finance.Domain.Types.ReconciliationEntry.ReconciliationType,
+    remainingSubscriptionBalance :: Kernel.Prelude.Maybe Kernel.Types.Common.HighPrecMoney,
     rrn :: Kernel.Prelude.Maybe Kernel.Prelude.Text,
     settlementDate :: Kernel.Prelude.Maybe Kernel.Prelude.UTCTime,
     settlementId :: Kernel.Prelude.Maybe Kernel.Prelude.Text,

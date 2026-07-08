@@ -59,6 +59,7 @@ import qualified Lib.Scheduler.JobStorageType.SchedulerType as JC
 import SharedLogic.Allocator (AllocatorJobType (..), ReconciliationJobData (..))
 import SharedLogic.Finance.Prepaid
   ( expiryCreditTransferReferenceType,
+    getSubscriptionRemainingAvailableBalance,
     prepaidRideDebitReferenceType,
     subscriptionCreditReferenceType,
   )
@@ -80,6 +81,7 @@ import qualified SharedLogic.Finance.Reconciliation as DomainRecon
     reasonNoMatchingSubscription,
     reasonOverSubscriptionConsumption,
     reasonPartialSubscriptionConsumption,
+    reasonSubscriptionCreditBalanceMismatch,
     reasonSubscriptionCreditMismatch,
     runDsrVsLedgerComparison,
     subscriptionIndirectTaxTxn,
@@ -774,14 +776,17 @@ processPurchaseVsSubscriptionTransaction ::
   UTCTime ->
   m ReconEntry.ReconciliationEntry
 processPurchaseVsSubscriptionTransaction subscription now = do
-  entitled <- pure subscription.planRideCredit
+  let entitled = subscription.planRideCredit
   consumed <- calculateSubscriptionConsumedAmount subscription
+  remaining <- getSubscriptionRemainingAvailableBalance subscription consumed
   plan <- resolvePlanForSubscriptionPurchase subscription
   creditEntries <- QLedger.findByReference subscriptionCreditReferenceType subscription.id.getId
   let hasCreditEntry =
         any ((== LedgerEntry.SETTLED) . (.status)) creditEntries
+      accounted = consumed + fromMaybe 0 remaining
       mismatchReason
         | not hasCreditEntry = Just DomainRecon.reasonMissingSubscriptionTransaction
+        | consumed /= entitled && subscription.status == DSP.ACTIVE = Just DomainRecon.reasonSubscriptionCreditBalanceMismatch
         | consumed > entitled = Just DomainRecon.reasonOverSubscriptionConsumption
         | consumed < entitled = Just DomainRecon.reasonPartialSubscriptionConsumption
         | otherwise = Nothing
@@ -791,13 +796,14 @@ processPurchaseVsSubscriptionTransaction subscription now = do
           { DomainRecon.bookingId = Just subscription.id.getId,
             DomainRecon.dcoId = Just subscription.ownerId,
             DomainRecon.expected = entitled,
-            DomainRecon.actual = consumed,
+            DomainRecon.actual = accounted,
             DomainRecon.reason = mismatchReason,
             DomainRecon.component = Just ReconEntry.SUBSCRIPTION_PURCHASE,
             DomainRecon.sourceId = Just subscription.id.getId,
             DomainRecon.transactionDate = Just subscription.purchaseTimestamp,
             DomainRecon.purchaseStatus = Just $ show subscription.status,
             DomainRecon.planName = (.name) <$> plan,
+            DomainRecon.remainingSubscriptionBalance = remaining,
             DomainRecon.merchantId = Just subscription.merchantId.getId,
             DomainRecon.merchantOperatingCityId = Just subscription.merchantOperatingCityId.getId
           }

@@ -60,3 +60,4 @@ ALTER TABLE atlas_driver_offer_bpp.finance_reconciliation_entry ADD COLUMN payme
 ALTER TABLE atlas_driver_offer_bpp.finance_reconciliation_entry ADD COLUMN gst_on_subscription double precision ;
 ALTER TABLE atlas_driver_offer_bpp.finance_reconciliation_entry ADD COLUMN purchase_status text ;
 ALTER TABLE atlas_driver_offer_bpp.finance_reconciliation_entry ADD COLUMN plan_name text ;
+ALTER TABLE atlas_driver_offer_bpp.finance_reconciliation_entry ADD COLUMN remaining_subscription_balance double precision ;

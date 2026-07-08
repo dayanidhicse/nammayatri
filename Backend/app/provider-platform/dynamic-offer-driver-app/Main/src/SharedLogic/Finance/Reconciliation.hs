@@ -47,6 +47,7 @@ module SharedLogic.Finance.Reconciliation
     reasonMissingSubscriptionTransaction,
     reasonPartialSubscriptionConsumption,
     reasonOverSubscriptionConsumption,
+    reasonSubscriptionCreditBalanceMismatch,
   )
 where
 
@@ -226,6 +227,9 @@ reasonPartialSubscriptionConsumption = "Partial subscription consumption"
 reasonOverSubscriptionConsumption :: Text
 reasonOverSubscriptionConsumption = "Over-consumption of subscription entitlement"
 
+reasonSubscriptionCreditBalanceMismatch :: Text
+reasonSubscriptionCreditBalanceMismatch = "Subscription credit balance mismatch"
+
 -- ────────────────────────────────────────────────────────────────────
 -- Shared pure helpers
 -- ────────────────────────────────────────────────────────────────────
@@ -311,7 +315,8 @@ data ReconEntryInput = ReconEntryInput
     gstOnSubscription :: Maybe HighPrecMoney,
     totalTransactionAmount :: Maybe HighPrecMoney,
     purchaseStatus :: Maybe Text,
-    planName :: Maybe Text
+    planName :: Maybe Text,
+    remainingSubscriptionBalance :: Maybe HighPrecMoney
   }
 
 mkDefaultReconEntryInput :: ReconEntry.ReconciliationType -> ReconEntryInput
@@ -344,7 +349,8 @@ mkDefaultReconEntryInput rt =
       gstOnSubscription = Nothing,
       totalTransactionAmount = Nothing,
       purchaseStatus = Nothing,
-      planName = Nothing
+      planName = Nothing,
+      remainingSubscriptionBalance = Nothing
     }
 
 data SubscriptionPurchaseGstAmounts = SubscriptionPurchaseGstAmounts
@@ -418,7 +424,8 @@ mkReconEntry inp now entryId =
           gstOnSubscription = inp.gstOnSubscription,
           totalTransactionAmount = inp.totalTransactionAmount,
           purchaseStatus = inp.purchaseStatus,
-          planName = inp.planName
+          planName = inp.planName,
+          remainingSubscriptionBalance = inp.remainingSubscriptionBalance
         }
 
 -- ────────────────────────────────────────────────────────────────────

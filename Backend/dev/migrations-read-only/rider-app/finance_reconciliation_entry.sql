@@ -60,3 +60,4 @@ ALTER TABLE atlas_app.finance_reconciliation_entry ADD COLUMN payment_order_id t
 ALTER TABLE atlas_app.finance_reconciliation_entry ADD COLUMN gst_on_subscription double precision ;
 ALTER TABLE atlas_app.finance_reconciliation_entry ADD COLUMN purchase_status text ;
 ALTER TABLE atlas_app.finance_reconciliation_entry ADD COLUMN plan_name text ;
+ALTER TABLE atlas_app.finance_reconciliation_entry ADD COLUMN remaining_subscription_balance double precision ;

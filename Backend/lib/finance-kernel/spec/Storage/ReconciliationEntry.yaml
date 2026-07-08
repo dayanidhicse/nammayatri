@@ -83,6 +83,7 @@ ReconciliationEntry:
     # Subscription purchase snapshot at reconciliation time
     purchaseStatus: Maybe Text  # subscription_purchase.status at EOD job run
     planName: Maybe Text  # plan.name at EOD job run
+    remainingSubscriptionBalance: Maybe HighPrecMoney  # remaining wallet/FIFO attributable to this subscription
 
     # For debugging - store raw values as JSON
     sourceDetails: Maybe Text
