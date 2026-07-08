@@ -18,6 +18,7 @@ imports:
   DocsVerificationStatus: Dashboard.Common
   IndianState: Kernel.Types.Beckn.Context
   AddressDocumentType: Dashboard.Common.Driver
+  Value: Data.Aeson
 
 module: DriverRegistration
 apiPrefix: driver
@@ -391,6 +392,7 @@ types:
     - rcNumber: Maybe Text
     - requestorId: Maybe Text
     - fileExtension: Maybe Text
+    - imageMetadata: Maybe Value
   UploadDocumentTReq:
     - imageType: DocumentType
     - rcNumber: Maybe Text

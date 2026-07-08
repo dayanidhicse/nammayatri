@@ -158,3 +158,15 @@ ALTER TABLE atlas_driver_offer_bpp.document_verification_config ADD COLUMN face_
 
 
 ALTER TABLE atlas_driver_offer_bpp.document_verification_config ADD COLUMN mark_image_valid_on_validation_skip boolean ;
+
+
+
+------- SQL updates -------
+
+ALTER TABLE atlas_driver_offer_bpp.document_verification_config ALTER COLUMN applicable_to SET DEFAULT 'FLEET_DRIVER_AND_INDIVIDUAL';
+ALTER TABLE atlas_driver_offer_bpp.document_verification_config ADD COLUMN document_onboarding_stage text ;
+
+
+------- SQL updates -------
+
+ALTER TABLE atlas_driver_offer_bpp.document_verification_config ADD COLUMN document_sub_group text ;

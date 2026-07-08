@@ -566,7 +566,8 @@ verifyAndStorePAN session person pdfBytes extractedPan = do
             workflowTransactionId = Nothing,
             vehicleCategory = Nothing,
             sdkFailureReason = Nothing,
-            fileExtension = Just "pdf"
+            fileExtension = Just "pdf",
+            imageMetadata = Nothing
           }
 
   Image.ImageValidateResponse {imageId} <- Image.validateImage False Nothing Nothing (person.id, person.merchantId, person.merchantOperatingCityId) imageReq
@@ -626,7 +627,8 @@ verifyAndStoreAadhaar session person xmlBytes extractedAadhaar = do
             workflowTransactionId = Nothing,
             vehicleCategory = Nothing,
             sdkFailureReason = Nothing,
-            fileExtension = Just "xml"
+            fileExtension = Just "xml",
+            imageMetadata = Nothing
           }
 
   Image.ImageValidateResponse {imageId} <- Image.validateImage False Nothing Nothing (person.id, person.merchantId, person.merchantOperatingCityId) imageReq
@@ -710,7 +712,8 @@ verifyAndStoreDL session person pdfBytes extractedDL = do
             workflowTransactionId = Nothing,
             vehicleCategory = Nothing,
             sdkFailureReason = Nothing,
-            fileExtension = Just "pdf"
+            fileExtension = Just "pdf",
+            imageMetadata = Nothing
           }
 
   Image.ImageValidateResponse {imageId} <- Image.validateImage False Nothing Nothing (person.id, person.merchantId, person.merchantOperatingCityId) imageReq

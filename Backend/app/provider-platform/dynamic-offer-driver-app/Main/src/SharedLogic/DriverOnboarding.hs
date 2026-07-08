@@ -744,15 +744,17 @@ mkFleetOwnerDocumentVerificationConfigAPIEntity language Domain.Types.FleetOwner
     API.Types.ProviderPlatform.Fleet.Onboarding.DocumentVerificationConfigAPIEntity
       { title = maybe title (.message) mbTitle,
         description = maybe description (Just . (.message)) mbDescription,
-        applicableTo = API.Types.ProviderPlatform.Fleet.Onboarding.FLEET,
+        applicableTo = API.Types.ProviderPlatform.Fleet.Onboarding.FLEET_DRIVER,
         filterForOldApks = Nothing,
         rcNumberPrefixList = [],
         documentType = castDocumentType documentType,
         dependencyDocumentType = map castDocumentType dependencyDocumentType,
         documentCategory = castDocumentCategory <$> documentCategory,
+        documentSubGroup = Nothing,
         isMandatoryForEnabling = fromMaybe isMandatory isMandatoryForEnabling,
         documentFields = Nothing,
         documentFlowGrouping = castDocumentFlowGrouping DVC.STANDARD,
+        documentOnboardingStage = Nothing,
         isReminderSupported = Nothing,
         isApprovalSupported = Nothing,
         rolesAllowedToUploadDocument = fmap (mapMaybe castPersonRoleToDashboardAccessType) rolesAllowedToUploadDocument,
@@ -768,9 +770,9 @@ castPersonRoleToDashboardAccessType _ = Nothing
 
 castDocumentApplicableType :: Domain.Types.DocumentVerificationConfig.DocumentApplicableType -> API.Types.ProviderPlatform.Fleet.Onboarding.DocumentApplicableType
 castDocumentApplicableType = \case
-  Domain.Types.DocumentVerificationConfig.FLEET -> API.Types.ProviderPlatform.Fleet.Onboarding.FLEET
+  Domain.Types.DocumentVerificationConfig.FLEET_DRIVER -> API.Types.ProviderPlatform.Fleet.Onboarding.FLEET_DRIVER
   Domain.Types.DocumentVerificationConfig.INDIVIDUAL -> API.Types.ProviderPlatform.Fleet.Onboarding.INDIVIDUAL
-  Domain.Types.DocumentVerificationConfig.FLEET_AND_INDIVIDUAL -> API.Types.ProviderPlatform.Fleet.Onboarding.FLEET_AND_INDIVIDUAL
+  Domain.Types.DocumentVerificationConfig.FLEET_DRIVER_AND_INDIVIDUAL -> API.Types.ProviderPlatform.Fleet.Onboarding.FLEET_DRIVER_AND_INDIVIDUAL
 
 castDocumentFlowGrouping :: Domain.Types.DocumentVerificationConfig.DocumentFlowGrouping -> API.Types.ProviderPlatform.Fleet.Onboarding.DocumentFlowGrouping
 castDocumentFlowGrouping = \case
@@ -783,7 +785,10 @@ castDocumentFieldInfo Domain.Types.DocumentVerificationConfig.FieldInfo {..} =
     { name = name,
       _type = castDocumentFieldType _type,
       isMandatory = isMandatory,
-      regexValidation = regexValidation
+      regexValidation = regexValidation,
+      description = description,
+      placeholder = placeholder,
+      dropdownValues = dropdownValues
     }
 
 castDocumentFieldType :: Domain.Types.DocumentVerificationConfig.FieldType -> API.Types.ProviderPlatform.Fleet.Onboarding.FieldType
@@ -791,6 +796,16 @@ castDocumentFieldType = \case
   Domain.Types.DocumentVerificationConfig.FieldText -> API.Types.ProviderPlatform.Fleet.Onboarding.FieldText
   Domain.Types.DocumentVerificationConfig.FieldInt -> API.Types.ProviderPlatform.Fleet.Onboarding.FieldInt
   Domain.Types.DocumentVerificationConfig.FieldDouble -> API.Types.ProviderPlatform.Fleet.Onboarding.FieldDouble
+  Domain.Types.DocumentVerificationConfig.FieldDropdown -> API.Types.ProviderPlatform.Fleet.Onboarding.FieldDropdown
+  Domain.Types.DocumentVerificationConfig.FieldImage -> API.Types.ProviderPlatform.Fleet.Onboarding.FieldImage
+
+castDocumentOnboardingStage :: Domain.Types.DocumentVerificationConfig.DocumentOnboardingStage -> API.Types.ProviderPlatform.Fleet.Onboarding.DocumentOnboardingStage
+castDocumentOnboardingStage = \case
+  Domain.Types.DocumentVerificationConfig.DRIVER_ONBOARDING -> API.Types.ProviderPlatform.Fleet.Onboarding.DRIVER_ONBOARDING
+  Domain.Types.DocumentVerificationConfig.VEHICLE_DETAILS -> API.Types.ProviderPlatform.Fleet.Onboarding.VEHICLE_DETAILS
+  Domain.Types.DocumentVerificationConfig.OPERATOR_PERMIT -> API.Types.ProviderPlatform.Fleet.Onboarding.OPERATOR_PERMIT
+  Domain.Types.DocumentVerificationConfig.TAX_AND_LEGAL -> API.Types.ProviderPlatform.Fleet.Onboarding.TAX_AND_LEGAL
+  Domain.Types.DocumentVerificationConfig.BANK_DETAILS -> API.Types.ProviderPlatform.Fleet.Onboarding.BANK_DETAILS
 
 castDocumentCategory :: Domain.Types.DocumentVerificationConfig.DocumentCategory -> API.Types.ProviderPlatform.Fleet.Endpoints.Onboarding.DocumentCategory
 castDocumentCategory = \case
@@ -798,6 +813,11 @@ castDocumentCategory = \case
   Domain.Types.DocumentVerificationConfig.Vehicle -> API.Types.ProviderPlatform.Fleet.Endpoints.Onboarding.Vehicle
   Domain.Types.DocumentVerificationConfig.Permission -> API.Types.ProviderPlatform.Fleet.Endpoints.Onboarding.Permission
   Domain.Types.DocumentVerificationConfig.Training -> API.Types.ProviderPlatform.Fleet.Endpoints.Onboarding.Training
+
+castDocumentSubGroup :: Domain.Types.DocumentVerificationConfig.DocumentSubGroup -> API.Types.ProviderPlatform.Fleet.Endpoints.Onboarding.DocumentSubGroup
+castDocumentSubGroup = \case
+  Domain.Types.DocumentVerificationConfig.INDIVIDUAL_LEGAL_STRUCTURE -> API.Types.ProviderPlatform.Fleet.Endpoints.Onboarding.INDIVIDUAL_LEGAL_STRUCTURE
+  Domain.Types.DocumentVerificationConfig.LEGAL_ENTITY_STRUCTURE -> API.Types.ProviderPlatform.Fleet.Endpoints.Onboarding.LEGAL_ENTITY_STRUCTURE
 
 castDocumentType :: Domain.Types.DocumentVerificationConfig.DocumentType -> API.Types.ProviderPlatform.Management.Endpoints.DriverRegistration.DocumentType
 castDocumentType = \case
@@ -876,8 +896,116 @@ data DriverDocument = DriverDocument
   }
   deriving (Generic, Show, ToJSON, FromJSON)
 
+defaultFieldInfoFor :: Domain.Types.DocumentVerificationConfig.DocumentType -> [Domain.Types.DocumentVerificationConfig.FieldInfo]
+defaultFieldInfoFor = \case
+  -- Mirrors Domain.Action.UI.DriverOnboarding.DriverLicense.DriverDLReq
+  Domain.Types.DocumentVerificationConfig.DriverLicense ->
+    [ mkTextField "driverLicenseNumber" True (Just "^[A-Za-z0-9]{5,20}$") Nothing,
+      mkTextField "operatingCity" True Nothing Nothing,
+      mkTextField "driverDateOfBirth" True Nothing (Just "Date of Birth"),
+      mkDropdownField "vehicleCategory" False,
+      mkImageField "imageId1" True,
+      mkImageField "imageId2" False,
+      mkTextField "dateOfIssue" False Nothing (Just "Date of Issue"),
+      mkTextField "nameOnCard" False Nothing Nothing,
+      mkTextField "nameOnCardFromSdk" False Nothing Nothing,
+      mkTextField "requestId" False Nothing Nothing,
+      mkTextField "sdkTransactionId" False Nothing Nothing,
+      mkBoolField "isDLImageValidated" False
+    ]
+  -- Mirrors Domain.Action.UI.DriverOnboarding.VehicleRegistrationCertificate.DriverRCReq
+  Domain.Types.DocumentVerificationConfig.VehicleRegistrationCertificate ->
+    [ mkTextField "vehicleRegistrationCertNumber" True (Just "^[A-Z0-9,]{5,12}$") Nothing,
+      mkImageField "imageId" True,
+      mkImageField "imageId2" False,
+      mkTextField "udinNumber" False Nothing Nothing,
+      mkTextField "operatingCity" True Nothing Nothing,
+      mkTextField "dateOfRegistration" False Nothing (Just "Date of Registration"),
+      mkDropdownField "vehicleCategory" False,
+      mkTextField "vehicleClass" False Nothing Nothing,
+      mkBoolField "airConditioned" False,
+      mkBoolField "oxygen" False,
+      mkBoolField "ventilator" False,
+      mkTextField "vehicleDetails" False Nothing Nothing,
+      mkBoolField "isRCImageValidated" False,
+      mkTextField "engineNumber" False Nothing Nothing,
+      mkTextField "chassisNumber" False Nothing Nothing
+    ]
+  -- Mirrors Domain.Action.UI.DriverOnboarding.PanVerification.DriverPanReq
+  Domain.Types.DocumentVerificationConfig.PanCard ->
+    [ mkTextField "panNumber" True (Just "^[A-Z]{5}[0-9]{4}[A-Z]$") Nothing,
+      mkImageField "imageId" True,
+      mkTextField "driverId" True Nothing Nothing
+    ]
+  -- Mirrors Domain.Action.UI.DriverOnboarding.AadhaarVerification.DriverAadhaarReq
+  Domain.Types.DocumentVerificationConfig.AadhaarCard ->
+    [ mkTextField "aadhaarNumber" False (Just "^[0-9]{12}$") Nothing,
+      mkImageField "aadhaarFrontImageId" True,
+      mkImageField "aadhaarBackImageId" False,
+      mkBoolField "consent" True,
+      mkTextField "driverId" True Nothing Nothing,
+      mkTextField "aadhaarName" False Nothing Nothing
+    ]
+  -- Mirrors Domain.Action.UI.DriverOnboarding.GstVerification.DriverGstinReq
+  Domain.Types.DocumentVerificationConfig.GSTCertificate ->
+    [ mkTextField "gstin" True (Just "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$") Nothing,
+      mkImageField "imageId" True,
+      mkTextField "driverId" True Nothing Nothing
+    ]
+  _ -> []
+  where
+    mkTextField name mandatory regex placeholder =
+      Domain.Types.DocumentVerificationConfig.FieldInfo
+        { name = name,
+          _type = Domain.Types.DocumentVerificationConfig.FieldText,
+          isMandatory = mandatory,
+          regexValidation = regex,
+          description = Nothing,
+          placeholder = placeholder,
+          dropdownValues = Nothing
+        }
+    mkImageField name mandatory =
+      Domain.Types.DocumentVerificationConfig.FieldInfo
+        { name = name,
+          _type = Domain.Types.DocumentVerificationConfig.FieldImage,
+          isMandatory = mandatory,
+          regexValidation = Nothing,
+          description = Nothing,
+          placeholder = Nothing,
+          dropdownValues = Nothing
+        }
+    -- No boolean FieldType exists; represent booleans as a true/false dropdown.
+    mkBoolField name mandatory =
+      Domain.Types.DocumentVerificationConfig.FieldInfo
+        { name = name,
+          _type = Domain.Types.DocumentVerificationConfig.FieldDropdown,
+          isMandatory = mandatory,
+          regexValidation = Nothing,
+          description = Nothing,
+          placeholder = Nothing,
+          dropdownValues = Just ["true", "false"]
+        }
+    mkDropdownField name mandatory =
+      Domain.Types.DocumentVerificationConfig.FieldInfo
+        { name = name,
+          _type = Domain.Types.DocumentVerificationConfig.FieldDropdown,
+          isMandatory = mandatory,
+          regexValidation = Nothing,
+          description = Nothing,
+          placeholder = Nothing,
+          dropdownValues = Nothing
+        }
+
+-- DB-defined fields (matched by name) override the hardcoded defaults; unmentioned hardcoded fields still apply.
+resolveDocumentFields :: Domain.Types.DocumentVerificationConfig.DocumentType -> Maybe [Domain.Types.DocumentVerificationConfig.FieldInfo] -> [Domain.Types.DocumentVerificationConfig.FieldInfo]
+resolveDocumentFields documentType mbDbFields =
+  let dbFields = fromMaybe [] mbDbFields
+      dbNames = map (.name) dbFields
+      unoverridden = filter (\f -> f.name `notElem` dbNames) (defaultFieldInfoFor documentType)
+   in dbFields <> unoverridden
+
 getRegexRulesFromDocumentConfig :: ODC.DocumentVerificationConfig -> [Text]
-getRegexRulesFromDocumentConfig config = maybe [] (mapMaybe (.regexValidation)) config.documentFields
+getRegexRulesFromDocumentConfig config = mapMaybe (.regexValidation) (resolveDocumentFields config.documentType config.documentFields)
 
 matchesRegexSafely :: Text -> Text -> Text -> Flow (Maybe Bool)
 matchesRegexSafely documentType input regexPattern = do

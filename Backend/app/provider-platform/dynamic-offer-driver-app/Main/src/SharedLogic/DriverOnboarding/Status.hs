@@ -172,8 +172,8 @@ isDocRequiredFor ForEnabling config = fromMaybe config.isMandatory config.isMand
 docAppliesToDriver :: Maybe Bool -> DVC.DocumentApplicableType -> Bool
 docAppliesToDriver Nothing _ = True
 docAppliesToDriver (Just isFleetDriver) applicableTo = case applicableTo of
-  DVC.FLEET_AND_INDIVIDUAL -> True
-  DVC.FLEET -> isFleetDriver
+  DVC.FLEET_DRIVER_AND_INDIVIDUAL -> True
+  DVC.FLEET_DRIVER -> isFleetDriver
   DVC.INDIVIDUAL -> not isFleetDriver
 
 -- | True iff the driver has an active fleet association (→ treated as fleet-side for the applicableTo split).

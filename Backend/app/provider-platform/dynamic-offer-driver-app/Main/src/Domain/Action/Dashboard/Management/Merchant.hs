@@ -1256,7 +1256,7 @@ buildDocumentVerificationConfig merchantId merchantOpCityId documentType Common.
         isDefaultEnabledOnManualVerification = fromMaybe True isDefaultEnabledOnManualVerification,
         isImageValidationRequired = fromMaybe True isImageValidationRequired,
         doStrictVerifcation = fromMaybe True doStrictVerifcation,
-        applicableTo = DVC.FLEET_AND_INDIVIDUAL,
+        applicableTo = DVC.FLEET_DRIVER_AND_INDIVIDUAL,
         documentFields = Nothing,
         updatedAt = now,
         createdAt = now,
@@ -1269,6 +1269,8 @@ buildDocumentVerificationConfig merchantId merchantOpCityId documentType Common.
         onlyImageVerificationStatusLookupRequired = Nothing,
         faceMatchSourceDoc = Nothing,
         markImageValidOnValidationSkip = Nothing,
+        documentOnboardingStage = Nothing,
+        documentSubGroup = Nothing,
         ..
       }
   where

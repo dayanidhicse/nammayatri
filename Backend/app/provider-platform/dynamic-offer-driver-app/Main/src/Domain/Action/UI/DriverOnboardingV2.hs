@@ -144,7 +144,7 @@ mkDocumentVerificationConfigAPIEntity language verificationProvidersPriorityList
         description = maybe description (Just . (.message)) mbDescription,
         isMandatoryForEnabling = fromMaybe isMandatory isMandatoryForEnabling,
         applicableTo = applicableTo,
-        documentFields = documentFields,
+        documentFields = let resolved = SDO.resolveDocumentFields documentType documentFields in if null resolved then Nothing else Just resolved,
         documentFlowGrouping = fromMaybe Domain.STANDARD documentFlowGrouping,
         verificationProvidersPriorityList = verificationProvidersPriorityList,
         ..

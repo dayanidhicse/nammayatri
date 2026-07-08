@@ -593,7 +593,8 @@ postDriverRegistrationDocumentUpload merchantShortId opCity driverId_ req = do
           workflowTransactionId = Nothing,
           vehicleCategory = Nothing,
           sdkFailureReason = Nothing,
-          fileExtension = req.fileExtension
+          fileExtension = req.fileExtension,
+          imageMetadata = req.imageMetadata
         }
   let shouldRefreshVehicleDocsStatus = Kernel.Prelude.any ((== Just DVC.Vehicle) . (.documentCategory)) docConfigs
   let uploadedImageId = cast res.imageId :: Id DImage.Image

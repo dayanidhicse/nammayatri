@@ -126,6 +126,7 @@ updateByPrimaryKey (Domain.Types.Image.Image {..}) = do
   updateWithKV
     [ Se.Set Beam.documentExpiry documentExpiry,
       Se.Set Beam.failureReason failureReason,
+      Se.Set Beam.imageMetadata (imageMetadata <&> unEncrypted),
       Se.Set Beam.imageType imageType,
       Se.Set Beam.merchantId (Kernel.Types.Id.getId merchantId),
       Se.Set Beam.merchantOperatingCityId (Kernel.Types.Id.getId <$> merchantOperatingCityId),

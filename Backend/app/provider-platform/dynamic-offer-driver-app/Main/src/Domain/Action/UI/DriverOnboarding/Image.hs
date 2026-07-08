@@ -43,7 +43,7 @@ import qualified Domain.Types.VehicleRegistrationCertificate as DVRC
 import Environment
 import qualified EulerHS.Language as L
 import EulerHS.Types (base64Decode, base64Encode)
-import Kernel.External.Encryption (decrypt)
+import Kernel.External.Encryption (decrypt, encrypt)
 import qualified Kernel.External.Verification.Interface as VI
 import Kernel.Prelude
 import Kernel.ServantMultipart
@@ -79,7 +79,8 @@ data ImageValidateRequest = ImageValidateRequest
     workflowTransactionId :: Maybe Text,
     vehicleCategory :: Maybe VehicleCategory,
     sdkFailureReason :: Maybe Text, -- used when frontend sdk is used for extraction.
-    fileExtension :: Maybe Text
+    fileExtension :: Maybe Text,
+    imageMetadata :: Maybe Value
   }
   deriving (Generic, ToSchema, ToJSON, FromJSON)
 
@@ -233,7 +234,7 @@ validateImageHandler isDashboard mbUploaderRole mbDocConfigs (personId, _, merch
           logError $ "Image upload failed to S3:" <> show err
           throwError $ InternalError ("Image upload failed. Please try again")
         Right _ -> pure ()
-      imageEntity <- mkImage personId merchantId (Just merchantOpCityId) imagePath imageType mbRcId (convertValidationStatusToVerificationStatus <$> validationStatus) workflowTransactionId sdkFailureReason
+      imageEntity <- mkImage personId merchantId (Just merchantOpCityId) imagePath imageType mbRcId (convertValidationStatusToVerificationStatus <$> validationStatus) workflowTransactionId sdkFailureReason imageMetadata
       Query.create imageEntity
 
       -- skipping validation for rc as validation not available in idfy
@@ -367,7 +368,7 @@ validateImageFile ::
   Flow ImageValidateResponse
 validateImageFile isDashboard mbUploaderRole mbDocConfigs (personId, merchantId, merchantOpCityId) ImageValidateFileRequest {..} = do
   image' <- L.runIO $ base64Encode <$> BS.readFile image
-  validateImage isDashboard mbUploaderRole mbDocConfigs (personId, merchantId, merchantOpCityId) $ ImageValidateRequest image' imageType rcNumber validationStatus workflowTransactionId Nothing Nothing Nothing
+  validateImage isDashboard mbUploaderRole mbDocConfigs (personId, merchantId, merchantOpCityId) $ ImageValidateRequest image' imageType rcNumber validationStatus workflowTransactionId Nothing Nothing Nothing Nothing
 
 mkImage ::
   (MonadFlow m, EncFlow m r, EsqDBFlow m r, CacheFlow m r) =>
@@ -380,10 +381,12 @@ mkImage ::
   Maybe Documents.VerificationStatus ->
   Maybe Text ->
   Maybe Text ->
+  Maybe Value ->
   m Domain.Image
-mkImage personId_ merchantId mbMerchantOpCityId s3Path documentType_ mbRcId verificationStatus workflowTransactionId sdkFailureReason = do
+mkImage personId_ merchantId mbMerchantOpCityId s3Path documentType_ mbRcId verificationStatus workflowTransactionId sdkFailureReason mbImageMetadata = do
   id <- generateGUID
   now <- getCurrentTime
+  imageMetadataEncrypted <- mapM encrypt mbImageMetadata
   return $
     Domain.Image
       { id,
@@ -397,6 +400,7 @@ mkImage personId_ merchantId mbMerchantOpCityId s3Path documentType_ mbRcId veri
         workflowTransactionId,
         reviewerEmail = Nothing,
         documentExpiry = Nothing,
+        imageMetadata = imageMetadataEncrypted,
         createdAt = now,
         updatedAt = now,
         merchantOperatingCityId = mbMerchantOpCityId

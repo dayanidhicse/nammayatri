@@ -250,7 +250,8 @@ verifyAndStoreDL session person pdfBytes extractedDL = do
             workflowTransactionId = Nothing,
             vehicleCategory = Nothing,
             sdkFailureReason = Nothing,
-            fileExtension = Just "pdf"
+            fileExtension = Just "pdf",
+            imageMetadata = Nothing
           }
 
   Image.ImageValidateResponse {imageId} <- Image.validateImage False Nothing Nothing (person.id, person.merchantId, person.merchantOperatingCityId) imageReq
