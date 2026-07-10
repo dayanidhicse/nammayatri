@@ -17,7 +17,7 @@ where
 import qualified API.Types.ProviderPlatform.Management.Endpoints.FinanceManagement as API
 import qualified Dashboard.Common
 import qualified Dashboard.Common as Common
-import Data.List (nub, nubBy, partition)
+import Data.List (nub, partition)
 import qualified Data.Text as T
 import Data.Time (addUTCTime)
 import qualified Data.Time as DT
@@ -1268,6 +1268,8 @@ mkEmptyWalletLedgerRes mbSubscriptionId =
       lastWalletUpdatedAt = Nothing,
       totalItems = 0,
       ledgerEntries = [],
+      expiryEntries = Nothing,
+      creditEntries = Nothing,
       subscriptionId = mbSubscriptionId
     }
 
@@ -1297,15 +1299,20 @@ mkWalletLedgerRes ::
   Maybe HighPrecMoney ->
   Maybe UTCTime ->
   [API.WalletLedgerItem] ->
+  Maybe [API.WalletLedgerItem] ->
+  Maybe [API.WalletLedgerItem] ->
   Maybe (Id Common.SubscriptionPurchase) ->
   API.WalletLedgerRes
-mkWalletLedgerRes availableWalletBalance lockedWalletBalance lastWalletUpdatedAt ledgerEntries mbSubscriptionId =
+mkWalletLedgerRes availableWalletBalance lockedWalletBalance lastWalletUpdatedAt ledgerEntries mbExpiryEntries mbCreditEntries mbSubscriptionId = do
+  let totalItems = length ledgerEntries + maybe 0 length mbExpiryEntries + maybe 0 length mbCreditEntries
   API.WalletLedgerRes
     { availableWalletBalance,
       lockedWalletBalance,
       lastWalletUpdatedAt,
-      totalItems = length ledgerEntries,
+      totalItems,
       ledgerEntries,
+      expiryEntries = mbExpiryEntries,
+      creditEntries = mbCreditEntries,
       subscriptionId = mbSubscriptionId
     }
 
@@ -1403,6 +1410,8 @@ getFinanceManagementFinanceWalletLedgerImpl merchantShortId opCity mbDriverId mb
               lastUpdated
               ledgerItems
               Nothing
+              Nothing
+              Nothing
 
 getFinanceManagementSubscriptionWalletLedgerImpl ::
   ShortId DM.Merchant ->
@@ -1441,39 +1450,38 @@ getFinanceManagementSubscriptionWalletLedgerImpl merchantShortId opCity mbDriver
   case mbAccount of
     Nothing -> pure $ mkEmptyWalletLedgerRes (Just subscriptionId)
     Just account -> do
-      rides <- QRide.findAllBySubscriptionPurchaseId subscription.id
-      rideEntries <-
-        fmap concat $
-          forM rides $ \ride ->
-            LedgerService.getEntriesByReference FinancePrepaid.prepaidRideDebitReferenceType ride.bookingId.getId
-      expiryEntries <- LedgerService.getEntriesByReference FinancePrepaid.expiryCreditTransferReferenceType subscription.id.getId
-      creditEntries <- LedgerService.getEntriesByReference FinancePrepaid.subscriptionCreditReferenceType subscription.id.getId
-      let subscriptionEntries = nubBy ((==) `on` (.id)) (rideEntries ++ expiryEntries ++ creditEntries)
-          accountEntries =
-            filter
-              (\entry -> entry.fromAccountId == account.id || entry.toAccountId == account.id)
-              subscriptionEntries
-          filteredEntries =
-            filter
-              ( \entry ->
-                  and
-                    [ maybe True (entry.timestamp >=) mbFrom,
-                      maybe True (entry.timestamp <=) mbTo,
-                      maybe True (\sourceType -> entry.referenceType == sourceType) mbSourceType,
-                      maybe True (\cid -> entry.concernedIndividualId == Just cid) mbConcernedIndividualId
-                    ]
-              )
-              accountEntries
-          sortedEntries = sortOn (Down . (.timestamp)) filteredEntries
+      rideDebitEntries <-
+        QRide.findSubscriptionRideDebitLedgerEntriesByJoin
+          FinancePrepaid.prepaidRideDebitReferenceType
+          subscription.id
+          account.id
+          mbFrom
+          mbTo
+          mbSourceType
+          mbConcernedIndividualId
+          limit
+          offset
+      expiryLedgerEntries <- LedgerService.getEntriesByReference FinancePrepaid.expiryCreditTransferReferenceType subscription.id.getId
+      creditLedgerEntries <- LedgerService.getEntriesByReference FinancePrepaid.subscriptionCreditReferenceType subscription.id.getId
+      let matchesLedgerFilters entry =
+            and
+              [ entry.fromAccountId == account.id || entry.toAccountId == account.id,
+                maybe True (entry.timestamp >=) mbFrom,
+                maybe True (entry.timestamp <=) mbTo,
+                maybe True (\sourceType -> entry.referenceType == sourceType) mbSourceType,
+                maybe True (\cid -> entry.concernedIndividualId == Just cid) mbConcernedIndividualId
+              ]
+          expiryFiltered = sortOn (Down . (.timestamp)) $ filter matchesLedgerFilters expiryLedgerEntries
+          creditFiltered = sortOn (Down . (.timestamp)) $ filter matchesLedgerFilters creditLedgerEntries
 
       -- Get last wallet update time from latest ledger entry
       mbLatestEntry <- LedgerService.getLatestEntryByAccount account.id
       let lastUpdated = mbLatestEntry <&> (.createdAt)
 
       lockedBalance <- FinancePrepaid.getPrepaidPendingHoldByOwner counterpartyType subscription.ownerId prepaidScope
-      let ledgerItems =
-            map (buildWalletLedgerItem account.id) $
-              paginateWalletLedgerEntries limit offset sortedEntries
+      let ledgerItems = map (buildWalletLedgerItem account.id) rideDebitEntries
+          expiryItems = Just $ map (buildWalletLedgerItem account.id) expiryFiltered
+          creditItems = Just $ map (buildWalletLedgerItem account.id) creditFiltered
 
       pure $
         mkWalletLedgerRes
@@ -1481,6 +1489,8 @@ getFinanceManagementSubscriptionWalletLedgerImpl merchantShortId opCity mbDriver
           (Just lockedBalance)
           lastUpdated
           ledgerItems
+          expiryItems
+          creditItems
           (Just subscriptionId)
 
 getFinanceManagementFinanceInvoicePdf ::

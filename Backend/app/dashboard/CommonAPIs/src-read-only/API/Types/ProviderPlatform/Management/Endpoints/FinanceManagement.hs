@@ -444,6 +444,8 @@ data WalletLedgerRes = WalletLedgerRes
     lastWalletUpdatedAt :: Kernel.Prelude.Maybe Kernel.Prelude.UTCTime,
     totalItems :: Kernel.Prelude.Int,
     ledgerEntries :: [WalletLedgerItem],
+    expiryEntries :: Kernel.Prelude.Maybe [WalletLedgerItem],
+    creditEntries :: Kernel.Prelude.Maybe [WalletLedgerItem],
     subscriptionId :: Kernel.Prelude.Maybe (Kernel.Types.Id.Id Dashboard.Common.SubscriptionPurchase)
   }
   deriving stock (Generic)
