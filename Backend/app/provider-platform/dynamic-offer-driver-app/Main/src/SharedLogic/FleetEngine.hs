@@ -15,8 +15,10 @@
 -- 'fork' these actions.
 --
 -- Fleet Engine @tripId@ is the (1:1) BPP ride id; @vehicleId@ is derived from
--- the driver id. The server JWT is minted on the fly from the city's encrypted
--- service-account JSON via 'Kernel.External.FleetEngine.Auth'.
+-- the driver id. Tokens are minted on the fly via
+-- 'Kernel.External.FleetEngine.Auth' from the city's encrypted per-role
+-- service-account JSON: the server SA for trip mirroring, the driver SA for
+-- Driver SDK tokens.
 module SharedLogic.FleetEngine
   ( mkDriverToken,
     notifyTripCreated,
@@ -81,10 +83,10 @@ mkDriverToken merchantOpCityId driverId = do
   case mbCfg of
     Nothing -> pure Nothing -- feature off for this city
     Just cfg -> do
-      saText <- decrypt cfg.serviceAccountJson
+      saText <- decrypt cfg.driverServiceAccountJson
       case FEAuth.parseServiceAccount saText of
         Left err -> do
-          logError $ "FleetEngine: invalid service account for city " <> merchantOpCityId.getId <> ": " <> T.pack err
+          logError $ "FleetEngine: invalid driver service account for city " <> merchantOpCityId.getId <> ": " <> T.pack err
           pure Nothing
         Right sa -> do
           let vehicleId = driverId.getId -- Fleet Engine vehicleId is the driverId (driver<->vehicle is 1:1)
@@ -109,9 +111,9 @@ withFleetEngine merchantOpCityId action = do
   case mbCfg of
     Nothing -> pure () -- feature off for this city
     Just cfg -> do
-      saText <- decrypt cfg.serviceAccountJson
+      saText <- decrypt cfg.serverServiceAccountJson
       case FEAuth.parseServiceAccount saText of
-        Left err -> logError $ "FleetEngine: invalid service account for city " <> merchantOpCityId.getId <> ": " <> T.pack err
+        Left err -> logError $ "FleetEngine: invalid server service account for city " <> merchantOpCityId.getId <> ": " <> T.pack err
         Right sa -> do
           let ttl = fromMaybe FEConfig.defaultServerTokenTtl cfg.serverTokenTtlSeconds
           eToken <- liftIO $ FEAuth.mintFleetEngineToken sa FEAuth.ServerToken ttl

@@ -10,7 +10,8 @@
 -- | Mints a short-lived Google Fleet Engine (On-demand Rides & Deliveries)
 -- *consumer* JWT for a given ride so the rider Consumer SDK can subscribe to the
 -- trip. The Fleet Engine @tripId@ is the (1:1) BPP ride id; the JWT is minted on
--- the fly from the merchant-operating-city's encrypted service-account JSON.
+-- the fly from the merchant-operating-city's encrypted consumer service-account
+-- JSON (the SA granted @roles/fleetengine.consumerSdkUser@).
 --
 -- NOTE: depends on the @Kernel.External.FleetEngine.*@ modules from shared-kernel
 -- (branch claude/fleet-engine-odrd-sdk); a shared-kernel pin bump is required for
@@ -57,9 +58,9 @@ getFleetEngineConsumerToken (personId, _merchantId) rideId = do
   booking <- QBooking.findById ride.bookingId >>= fromMaybeM (BookingNotFound ride.bookingId.getId)
   unless (booking.riderId == personId) $ throwError AccessDenied
   cfg <- getFleetEngineCfg booking.merchantId booking.merchantOperatingCityId >>= fromMaybeM (InternalError "Fleet Engine not configured")
-  saText <- decrypt cfg.serviceAccountJson
+  saText <- decrypt cfg.consumerServiceAccountJson
   sa <- case FEAuth.parseServiceAccount saText of
-    Left err -> throwError $ InternalError ("Fleet Engine: invalid service account: " <> T.pack err)
+    Left err -> throwError $ InternalError ("Fleet Engine: invalid consumer service account: " <> T.pack err)
     Right sa -> pure sa
   let tripId = ride.bppRideId.getId
       ttl = fromMaybe FEConfig.defaultConsumerTokenTtl cfg.consumerTokenTtlSeconds
