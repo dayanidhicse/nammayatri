@@ -14,7 +14,7 @@ SapJournalEntry:
   types:
     TransactionType:
       enum: "SubscriptionPurchase, Order, Refund, Chargeback, RevenueRecognition"
-      derive: "ToParamSchema"
+      derive: "HttpInstance"
     JournalEntryStatus:
       enum: "SUCCESS, FAILED"
       derive: "ToParamSchema"

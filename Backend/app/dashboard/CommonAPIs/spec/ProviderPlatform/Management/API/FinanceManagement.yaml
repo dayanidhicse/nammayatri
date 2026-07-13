@@ -19,6 +19,7 @@ imports:
   AuditAction: Lib.Finance.Domain.Types.AuditEntry
   AuditEntityType: Lib.Finance.Domain.Types.AuditEntry
   ActorType: Lib.Finance.Core.Types
+  TransactionType: Lib.Finance.Domain.Types.SapJournalEntry
 
 importPackageOverrides:
   Domain.Types.Invoice: "beckn-spec"
@@ -192,7 +193,7 @@ apis:
         dateTo: UTCTime
         limit: Int
         offset: Int
-        transactionType: Text
+        transactionType: TransactionType
         status: Text
         batchId: Text
         belnr: Text
@@ -204,7 +205,7 @@ apis:
   - GET: # SapJournalTransactionsAPI
       endpoint: /finance/sapJournals/transactions
       mandatoryQuery:
-        transactionType: Text
+        transactionType: TransactionType
         periodStartTime: UTCTime
         periodEndTime: UTCTime
       query:
@@ -554,9 +555,8 @@ types:
 
   # ----- SAP Journal Entries -----
   SapJournalListRes:
-    - totalItems: Int
-    - summary: Summary
     - journals: [SapJournalItem]
+    - summary: Summary
   SapJournalItem:
     - id: Text
     - belnr: Maybe Text

@@ -51,6 +51,7 @@ import qualified Lib.Finance.Domain.Types.LedgerEntry as LedgerEntry
 import qualified Lib.Finance.Domain.Types.PgPaymentSettlementReport as PgPaymentSettlementReport
 import qualified Lib.Finance.Domain.Types.ReconciliationEntry as ReconciliationEntry
 import qualified Lib.Finance.Domain.Types.ReconciliationSummary as ReconSummary
+import Lib.Finance.Domain.Types.SapJournalEntry
 import qualified Lib.Finance.Domain.Types.SapJournalEntry as SJE
 import Lib.Finance.Invoice.PdfService
 import qualified Lib.Finance.Invoice.RenderTemplate as FRT
@@ -61,6 +62,7 @@ import qualified Lib.Finance.Storage.Queries.IndirectTaxTransaction as QIndirect
 import qualified Lib.Finance.Storage.Queries.Invoice as QFinanceInvoice
 import qualified Lib.Finance.Storage.Queries.InvoiceExtra as QFinanceInvoiceExtra
 import qualified Lib.Finance.Storage.Queries.InvoiceLedgerLink as QInvoiceLedgerLink
+import qualified Lib.Finance.Storage.Queries.JournalEntryTransactionExtra as QJournalEntryTransaction
 import qualified Lib.Finance.Storage.Queries.LedgerEntry as QLedgerEntry
 import qualified Lib.Finance.Storage.Queries.LedgerEntryExtra as QLedgerEntryExtra
 import qualified Lib.Finance.Storage.Queries.PgPaymentSettlementReportExtra as QPgPaymentSettlementReport
@@ -1510,19 +1512,18 @@ getFinanceManagementFinanceSapJournals ::
   Maybe Int ->
   Maybe Int ->
   Maybe Text ->
-  Maybe Text ->
+  Maybe TransactionType ->
   Flow API.SapJournalListRes
 getFinanceManagementFinanceSapJournals merchantShortId opCity mbBatchId mbBelnr mbDateFrom mbDateTo mbLimit mbOffset mbStatus mbTransactionType = do
   merchant <- SMerchant.findMerchantByShortId merchantShortId
   merchantOpCityId <- CQMOC.getMerchantOpCityId Nothing merchant (Just opCity)
   let limitVal = mkPageLimit mbLimit
-      mbTxnType = mbTransactionType >>= readMaybe . toString
       mbSt = mbStatus >>= readMaybe . toString
-  entries <- QSapJournalEntry.findByMerchantIdWithFilters merchant.id.getId merchantOpCityId.getId mbDateFrom mbDateTo mbTxnType mbSt mbBatchId mbBelnr (Just limitVal) mbOffset
+  entries <- QSapJournalEntry.findByMerchantIdWithFilters merchant.id.getId merchantOpCityId.getId mbDateFrom mbDateTo mbTransactionType mbSt mbBatchId mbBelnr (Just limitVal) mbOffset
   let totalItems = length entries
       summary = Dashboard.Common.Summary {totalCount = totalItems, count = totalItems}
       journals = map toSapJournalItem entries
-  pure API.SapJournalListRes {totalItems, summary, journals}
+  pure API.SapJournalListRes {journals, summary}
 
 getFinanceManagementFinanceSapJournalsTransactions ::
   ShortId DM.Merchant ->
@@ -1534,22 +1535,25 @@ getFinanceManagementFinanceSapJournalsTransactions ::
   Maybe UTCTime ->
   UTCTime ->
   UTCTime ->
-  Text ->
+  TransactionType ->
   Flow API.SapJournalTransactionsRes
 getFinanceManagementFinanceSapJournalsTransactions merchantShortId opCity mbFromTime mbLimit mbOffset mbSubscriptionId mbToTime periodEndTime periodStartTime transactionType = do
   merchant <- SMerchant.findMerchantByShortId merchantShortId
   merchantOpCityId <- CQMOC.getMerchantOpCityId Nothing merchant (Just opCity)
   (queryStartTime, queryEndTime) <- resolveTimeRange mbFromTime mbToTime periodStartTime periodEndTime
-  case transactionType of
-    "SubscriptionPurchase" -> do
-      rows <- QSubscriptionPurchase.findSubscriptionPurchasesWithTaxByDateRange merchantOpCityId queryStartTime queryEndTime mbSubscriptionId mbLimit mbOffset
-      let items = map subscriptionToTransactionItem rows
-      pure API.SapJournalTransactionsRes {total = length items, transactions = items}
-    _ -> do
-      txnType <- parseTxnType transactionType
-      reports <- QPgPaymentSettlementReport.findByTxnDateRangeAndTxnType merchant.id.getId merchantOpCityId.getId queryStartTime queryEndTime txnType mbSubscriptionId mbLimit mbOffset
-      let items = map pgSettlementToTransactionItem reports
-      pure API.SapJournalTransactionsRes {total = length items, transactions = items}
+  entries <-
+    QJournalEntryTransaction.findByMerchantIdWithFilters
+      merchant.id.getId
+      merchantOpCityId.getId
+      (Just queryStartTime)
+      (Just queryEndTime)
+      transactionType
+      mbSubscriptionId
+      Nothing
+      mbLimit
+      mbOffset
+  let items = map toTransactionItem entries
+  pure API.SapJournalTransactionsRes {total = length items, transactions = items}
   where
     resolveTimeRange :: Maybe UTCTime -> Maybe UTCTime -> UTCTime -> UTCTime -> Flow (UTCTime, UTCTime)
     resolveTimeRange mbFrom mbTo pStart pEnd = do
@@ -1559,40 +1563,16 @@ getFinanceManagementFinanceSapJournalsTransactions merchantShortId opCity mbFrom
         throwError $ InvalidRequest "Cannot filter in this time range"
       pure (from, to)
 
-    subscriptionToTransactionItem :: (Text, HighPrecMoney, HighPrecMoney, HighPrecMoney, HighPrecMoney, HighPrecMoney, UTCTime) -> API.SapJournalTransactionItem
-    subscriptionToTransactionItem (spId, planFee, cgst, sgst, igst, taxableValue, purchaseTimestamp) =
+    toTransactionItem entry =
       API.SapJournalTransactionItem
-        { debitAmount = planFee,
-          creditAmount = cgst + sgst + igst + taxableValue,
-          currency = "INR",
-          description = "Subscription Purchase",
-          subscriptionId = Just spId,
-          creationDate = purchaseTimestamp,
-          createdBy = "System"
+        { debitAmount = entry.debitAmount,
+          creditAmount = entry.creditAmount,
+          currency = show entry.currency,
+          description = entry.description,
+          subscriptionId = entry.subscriptionId,
+          creationDate = entry.createdAt,
+          createdBy = entry.createdBy
         }
-
-    pgSettlementToTransactionItem :: PgPaymentSettlementReport.PgPaymentSettlementReport -> API.SapJournalTransactionItem
-    pgSettlementToTransactionItem r =
-      let amount = case r.txnType of
-            PgPaymentSettlementReport.ORDER -> r.txnAmount
-            PgPaymentSettlementReport.REFUND -> fromMaybe 0 r.refundAmount
-            PgPaymentSettlementReport.CHARGEBACK -> fromMaybe 0 r.chargebackAmount
-       in API.SapJournalTransactionItem
-            { debitAmount = amount,
-              creditAmount = amount,
-              currency = show r.currency,
-              description = show r.txnType,
-              subscriptionId = r.subscriptionPurchaseId,
-              creationDate = r.createdAt,
-              createdBy = maybe "System" show r.createdBy
-            }
-
-    parseTxnType :: (MonadThrow m, Log m) => Text -> m PgPaymentSettlementReport.TxnType
-    parseTxnType = \case
-      "Order" -> pure PgPaymentSettlementReport.ORDER
-      "Refund" -> pure PgPaymentSettlementReport.REFUND
-      "Chargeback" -> pure PgPaymentSettlementReport.CHARGEBACK
-      other -> throwError $ InvalidRequest ("Invalid transactionType: " <> other)
 
 toSapJournalItem :: SJE.SapJournalEntry -> API.SapJournalItem
 toSapJournalItem entry =
