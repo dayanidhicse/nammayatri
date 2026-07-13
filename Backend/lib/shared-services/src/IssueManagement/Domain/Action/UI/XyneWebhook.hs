@@ -16,16 +16,21 @@
 --
 -- The handler is shared between rider-app and driver-app. Each app supplies:
 --
---   * the global @signingSecret@ (env var, paired with the @/internal/xyne/webhook@ URL),
+--   * @envSigningSecret@ from env — used as the fallback when the per-merchant
+--     @XyneSpacesCfg.xyneWebhookSigningSecret@ is @Nothing@, and for
+--     non-DESK_REPLY events where no merchant can be resolved,
 --   * a @lookupXyneCfg@ that resolves the per-merchant @XyneSpacesCfg@ from
---     @MerchantServiceConfig@ (used for the fallback agent id and the
+--     @MerchantServiceConfig@ (per-channel signing secret, fallback agent id,
 --     @convertHtmlToPlainText@ flag),
 --   * the @dashboardIssueHandle@ and @Identifier@ for that app's reply context.
 --
--- The handler then verifies the HMAC, dedups on @externalId@ via Redis, fetches
--- the IssueReport by @threadId@, optionally strips HTML, materialises Xyne
--- attachments as @MediaFile@ rows (URL-only — no S3 rehosting), and forwards to
--- 'sendDashboardChatMessage'. Driver-app's chat-notification slot stays
+-- For DESK_REPLY, the merchant/cfg is resolved from the (unverified) @threadId@,
+-- then HMAC is verified against @cfg.xyneWebhookSigningSecret@ (decrypted) or
+-- the env fallback — an attacker controlling @threadId@ cannot forge a body
+-- that HMACs against the resolved merchant's real secret. Then dedups on
+-- @externalId@ via Redis, optionally strips HTML, materialises Xyne
+-- attachments as @MediaFile@ rows (URL-only — no S3 rehosting), and forwards
+-- to 'sendDashboardChatMessage'. Driver-app's chat-notification slot stays
 -- 'Nothing'; the chat row still persists.
 module IssueManagement.Domain.Action.UI.XyneWebhook
   ( processXyneWebhook,
@@ -47,6 +52,7 @@ import qualified IssueManagement.Storage.Queries.Issue.IssueReport as QIR
 import qualified IssueManagement.Storage.Queries.MediaFile as QMF
 import IssueManagement.Tools.Error
 import IssueManagement.Utils.Html (stripHtml)
+import Kernel.External.Encryption (decrypt)
 import qualified Kernel.External.Ticket.XyneSpaces.Config as Xyne
 import qualified Kernel.External.Ticket.XyneSpaces.Types as Xyne
 import Kernel.External.Ticket.XyneSpaces.Webhook (RawByteString (..), verifyXyneSignature)
@@ -80,9 +86,11 @@ processXyneWebhook ::
   ( Esq.EsqDBReplicaFlow m r,
     BeamFlow m r,
     CoreMetrics m,
-    Redis.HedisFlow m r
+    Redis.HedisFlow m r,
+    EncFlow m r
   ) =>
-  -- | Global signing secret paired with the @/internal/xyne/webhook@ URL.
+  -- | Env-level fallback signing secret. Used when the per-merchant
+  -- @cfg.xyneWebhookSigningSecret@ is unset and for non-DESK_REPLY events.
   Text ->
   -- | Resolve the per-merchant Xyne config (token, agent fallback id, html-strip flag).
   (Id Common.Merchant -> Id Common.MerchantOperatingCity -> m Xyne.XyneSpacesCfg) ->
@@ -95,18 +103,18 @@ processXyneWebhook ::
   -- | Raw bytes of the request body.
   RawByteString ->
   m XyneWebhookAck
-processXyneWebhook signingSecret lookupXyneCfg issueHandle identifier mbSigHeader rawBody =
+processXyneWebhook envSigningSecret lookupXyneCfg issueHandle identifier mbSigHeader rawBody =
   withLogTag "xyneWebhook" $ do
     sigHeader <- mbSigHeader & fromMaybeM (InvalidRequest "X-Xyne-Signature header missing")
-    verifyXyneSignature signingSecret sigHeader rawBody
     event <- case A.eitherDecode (getRawByteString rawBody) of
       Right e -> pure (e :: Xyne.XyneWebhookEvent)
       Left err -> do
         logError $ "Xyne webhook: body parse failed: " <> T.pack err
         throwError (InvalidRequest "XYNE_WEBHOOK_PARSE_FAILED")
     case event.eventType of
-      "DESK_REPLY" -> handleDeskReply lookupXyneCfg issueHandle identifier event.payload
+      "DESK_REPLY" -> handleDeskReply envSigningSecret lookupXyneCfg issueHandle identifier sigHeader rawBody event.payload
       other -> do
+        verifyXyneSignature envSigningSecret sigHeader rawBody
         logError $ "Xyne webhook: ignoring unsupported eventType=" <> other
         -- 2xx so Xyne does not retry; nothing to correlate.
         pure $ XyneWebhookAck {externalId = ""}
@@ -115,14 +123,31 @@ handleDeskReply ::
   ( Esq.EsqDBReplicaFlow m r,
     BeamFlow m r,
     CoreMetrics m,
-    Redis.HedisFlow m r
+    Redis.HedisFlow m r,
+    EncFlow m r
   ) =>
+  Text ->
   (Id Common.Merchant -> Id Common.MerchantOperatingCity -> m Xyne.XyneSpacesCfg) ->
   DUI.ServiceHandle m ->
   Common.Identifier ->
+  Text ->
+  RawByteString ->
   Xyne.XyneDeskReplyPayload ->
   m XyneWebhookAck
-handleDeskReply lookupXyneCfg issueHandle identifier payload = do
+handleDeskReply envSigningSecret lookupXyneCfg issueHandle identifier sigHeader rawBody payload = do
+  let issueReportId = Id payload.threadId :: Id DIR.IssueReport
+  issueReport <- QIR.findById issueReportId >>= fromMaybeM (IssueReportDoesNotExist payload.threadId)
+  merchantId <-
+    issueReport.merchantId
+      & fromMaybeM (InternalError $ "IssueReport " <> payload.threadId <> " has no merchantId")
+  mocId <-
+    issueReport.merchantOperatingCityId
+      & fromMaybeM (InternalError $ "IssueReport " <> payload.threadId <> " has no merchantOperatingCityId")
+  cfg <- lookupXyneCfg merchantId mocId
+  signingSecret <- case cfg.xyneWebhookSigningSecret of
+    Just enc -> decrypt enc
+    Nothing -> pure envSigningSecret -- default to ENV for backward compatibility
+  verifyXyneSignature signingSecret sigHeader rawBody
   let key = dedupKey payload.externalId
   mbCached <- Redis.safeGet key
   case mbCached of
@@ -130,15 +155,6 @@ handleDeskReply lookupXyneCfg issueHandle identifier payload = do
       logError $ "Xyne webhook: duplicate externalId=" <> payload.externalId <> " -> " <> cachedMsgId
       pure $ XyneWebhookAck {externalId = cachedMsgId}
     Nothing -> do
-      let issueReportId = Id payload.threadId :: Id DIR.IssueReport
-      issueReport <- QIR.findById issueReportId >>= fromMaybeM (IssueReportDoesNotExist payload.threadId)
-      merchantId <-
-        issueReport.merchantId
-          & fromMaybeM (InternalError $ "IssueReport " <> payload.threadId <> " has no merchantId")
-      mocId <-
-        issueReport.merchantOperatingCityId
-          & fromMaybeM (InternalError $ "IssueReport " <> payload.threadId <> " has no merchantOperatingCityId")
-      cfg <- lookupXyneCfg merchantId mocId
       merchant <-
         issueHandle.findByMerchantId merchantId
           >>= fromMaybeM (MerchantDoesNotExist merchantId.getId)
